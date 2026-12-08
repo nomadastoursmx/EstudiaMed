@@ -82,7 +82,48 @@ a{color:var(--blue)}
 const KEY='estudiamed_data_v1', uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);let state=loadState(), activeDeck=null, mode='flash', queue=[], pos=0, quizAnswered=false, matchChoice=null, matchSolved=0, sessionCorrect=0, sessionTotal=0, editDraft=null;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];function defaultState(){return{version:1,decks:[],logs:[],sessions:[],settings:{name:'Mi espacio',goal:10,dark:false},motivation:{points:0,goalDays:[],rewardedKeys:[]}}}function safeId(used,value){let id=typeof value==='string'&&/^[A-Za-z0-9_-]{6,40}$/.test(value)?value:uid();while(used.has(id))id=uid();used.add(id);return id}function sanitizeState(raw){const base=defaultState();if(!raw||typeof raw!=='object'||raw.version!==1)return base;const settings=raw.settings&&typeof raw.settings==='object'?raw.settings:{},deckIds=new Set(),decks=(Array.isArray(raw.decks)?raw.decks:[]).flatMap(deck=>{if(!deck||typeof deck!=='object'||typeof deck.name!=='string')return[];const cardIds=new Set(),cards=(Array.isArray(deck.cards)?deck.cards:[]).flatMap(card=>{if(!card||typeof card.front!=='string'||typeof card.back!=='string')return[];const front=card.front.trim(),back=card.back.trim();if(!front||!back)return[];const citation=card.citation&&typeof card.citation==='object'?{page:Number.isFinite(card.citation.page)?card.citation.page:undefined,quote:typeof card.citation.quote==='string'?card.citation.quote:'',title:typeof card.citation.title==='string'?card.citation.title:'',url:typeof card.citation.url==='string'?card.citation.url:''}:null;return[{id:safeId(cardIds,card.id),front,back,due:Number.isFinite(card.due)?card.due:0,interval:Number.isFinite(card.interval)?Math.max(0,card.interval):0,ease:Number.isFinite(card.ease)?card.ease:2.4,reps:Number.isFinite(card.reps)?card.reps:0,correct:Number.isFinite(card.correct)?card.correct:0,attempts:Number.isFinite(card.attempts)?card.attempts:0,...(citation&&(citation.quote||citation.url)?{citation}:{})}]});return[{id:safeId(deckIds,deck.id),name:deck.name.trim().slice(0,90)||'Tema sin título',sourceChars:Number.isFinite(deck.sourceChars)?deck.sourceChars:0,generation:typeof deck.generation==='string'?deck.generation:undefined,model:typeof deck.model==='string'?deck.model:undefined,created:Number.isFinite(deck.created)?deck.created:Date.now(),cards}]});const logs=(Array.isArray(raw.logs)?raw.logs:[]).flatMap(log=>!log||!Number.isFinite(log.date)?[]:[{date:log.date,deckId:String(log.deckId||''),deckName:typeof log.deckName==='string'?log.deckName.slice(0,90):'',cardId:String(log.cardId||''),ok:!!log.ok}]).slice(-5000);const sessions=(Array.isArray(raw.sessions)?raw.sessions:[]).flatMap(session=>!session||!Number.isFinite(session.date)?[]:[{id:typeof session.id==='string'?session.id:uid(),date:session.date,deckId:String(session.deckId||''),deckName:typeof session.deckName==='string'?session.deckName.slice(0,90):'',mode:typeof session.mode==='string'?session.mode:'Repaso',total:Number.isFinite(session.total)?session.total:0,correct:Number.isFinite(session.correct)?session.correct:0}]).slice(-500);const motivation=raw.motivation&&typeof raw.motivation==='object'?raw.motivation:{};return{version:1,decks,logs,sessions,settings:{name:typeof settings.name==='string'?settings.name.slice(0,30):base.settings.name,goal:Math.max(1,Math.min(200,Number.isFinite(settings.goal)?Math.floor(settings.goal):10)),dark:!!settings.dark},motivation:{points:Number.isFinite(motivation.points)?Math.max(0,Math.floor(motivation.points)):0,goalDays:Array.isArray(motivation.goalDays)?motivation.goalDays.filter(day=>typeof day==='string').slice(-400):[],rewardedKeys:Array.isArray(motivation.rewardedKeys)?motivation.rewardedKeys.filter(key=>typeof key==='string').slice(-5000):[]}}}function loadState(){let raw=null;try{raw=localStorage.getItem(KEY);return sanitizeState(JSON.parse(raw))}catch{try{if(raw)localStorage.setItem(KEY+'_corrupto',raw)}catch{}return defaultState()}}function save(){let ok=true;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){ok=false;toast('No se pudo guardar: el navegador puede estar sin espacio. Exporta un respaldo.')}if(ok){try{renderAll()}catch(e){console.error(e)}}return ok}function dayKey(ts=Date.now()){let d=new Date(ts);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function toast(s){let t=$('#toast');t.textContent=s;t.classList.add('show');clearTimeout(window._toastT);window._toastT=setTimeout(()=>t.classList.remove('show'),2600)}function fmtDate(d){return new Date(d).toLocaleDateString('es-MX',{day:'numeric',month:'short'})}function nav(view){if(view!=='game'&&window._open){window._open=false;if(sessionTotal>0&&activeDeck){state.sessions.push({id:uid(),date:Date.now(),deckId:activeDeck.id,deckName:activeDeck.name,mode:MODES.find(m=>m[0]===mode)?.[2]||mode,total:sessionTotal,correct:sessionCorrect});if(state.sessions.length>500)state.sessions=state.sessions.slice(-500);persist()}}$$('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+view));$$('.nav button').forEach(b=>{const current=b.dataset.view===view;b.classList.toggle('active',current);b.setAttribute('aria-current',current?'page':'false')});window.scrollTo({top:0,behavior:'smooth'});if(view==='stats')renderStats();if(view==='library')renderLibrary();if(view==='home'){renderMotivation();renderHome()}}
 $$('.nav button').forEach(b=>b.onclick=()=>nav(b.dataset.view));$$('[data-goto]').forEach(b=>b.onclick=()=>nav(b.dataset.goto));$('#quickImport').onclick=()=>nav('add');$('#quickStudy').onclick=()=>openStudyPicker(null,true);$('#dueStudy').onclick=()=>openStudyPicker(null,true);
-function parseCards(raw){let lines=raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),cards=[],seenFront=new Set();function norm(value){return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()}function add(front,back){front=front.replace(/^[-*•\d.)\s]+/,'').trim();back=back.trim();let f=norm(front);if(!front||!back||f.length<2||norm(back).length<8||seenFront.has(f))return;seenFront.add(f);cards.push({id:uid(),front,back,due:0,interval:0,ease:2.4,reps:0,correct:0,attempts:0})}for(let line of lines){let m=line.match(/^(.{2,100}?)\s*(?::|：|\s[—–-]\s|\t)\s*(.{8,})$/);if(m&&m[1].length<m[2].length*1.5)add(m[1],m[2])}if(cards.length===0){let sentences=raw.replace(/\n+/g,' ').match(/[^.!?]+[.!?]?/g)||[];sentences.map(s=>s.trim()).filter(s=>s.length>35).forEach(s=>add(`Explica con tus palabras: ${s.slice(0,65)}${s.length>65?'…':''}`,s))}return cards.slice(0,60)}
+function parseCards(raw){
+  const cards=[],seen=new Set();
+  const norm=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  function add(front,back,minBack=8){
+    front=front.replace(/^(?:[-*•]|\(?\d+[.)\]-])\s*/,'').trim();back=back.trim();
+    const f=norm(front);
+    if(!front||!back||f.length<2||norm(back).length<minBack||seen.has(f))return;
+    seen.add(f);cards.push({id:uid(),front,back,due:0,interval:0,ease:2.4,reps:0,correct:0,attempts:0});
+  }
+  const QL=/^(?:pregunta\s*\d*\s*[:.)-]|[pq]\s*\d*\s*[:)])\s*/i,
+        AL=/^(?:respuesta\s*\d*\s*[:.)-]|resp\s*[:.)]|[ra]\s*\d*\s*[:)])\s*/i,
+        lines=raw.split(/\r?\n/).map(s=>s.trim());
+  let q=null,a=[];
+  const flush=()=>{if(q&&a.length)add(q,a.join('\n'),1);q=null;a=[]};
+  for(const line of lines){
+    if(!line){if(a.length)flush();continue}
+    if(QL.test(line)){flush();q=line.replace(QL,'');continue}
+    if(AL.test(line)&&q!==null){a.push(line.replace(AL,''));continue}
+    const c=line.replace(/^(?:[-*•]|\(?\d+[.)\]-])\s*/,'');
+    if(/[?？]$/.test(c)){
+      if(q!==null&&!a.length)q+=' '+c;else{flush();q=c}
+      continue;
+    }
+    if(q!==null){a.push(c);continue}
+    let m=c.match(/^([^?]{3,}\?)\s+(\S.{3,})$/);
+    if(m){add(m[1],m[2],1);continue}
+    m=c.match(/^(.{2,100}?)\s*(?::|：|\s[—–-]\s|\t)\s*(.{8,})$/);
+    if(m&&m[1].length<m[2].length*1.5)add(m[1],m[2]);
+  }
+  flush();
+  if(!cards.length){
+    raw.split(/\n\s*\n/).forEach(b=>{
+      const l=b.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+      if(l.length>=2)add(l[0],l.slice(1).join('\n'),1);
+    });
+  }
+  if(!cards.length){
+    const sentences=raw.replace(/\n+/g,' ').match(/[^.!?]+[.!?]?/g)||[];
+    sentences.map(s=>s.trim()).filter(s=>s.length>35).forEach(s=>add('Explica con tus palabras: '+s.slice(0,65)+(s.length>65?'…':''),s));
+  }
+  return cards.slice(0,500);
+}
 function storeStudyCards(name, sourceChars, cards, generation, model) {
   const normalized = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
